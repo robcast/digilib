@@ -151,12 +151,13 @@ and
     `errcode`
     : send error response as HTTP status code.
 
-    `q0`-`q2`
-    : quality of interpolation in scaling (q0:
-        worst, q2 best).
+    `q0`-`q3`
+    : quality of interpolation in scaling (q0: nearest neighbor interpolation only, worst;
+    q1: bicubic interpolation only, better; q2: bicubic interpolation with pre-scaling, best;
+    q3: like q2 but output with original color profile).
 
     `hires`
-    : only use the highest resolution image.
+    : only use the highest resolution image, ignore pre-scaled images.
 
     `autores`
     : use the pre-scaled image that is bigger than the requested size (default).
@@ -176,7 +177,7 @@ and
 
     `png`
     : the resulting image is always sent as PNG
-        (otherwise JPEG and J2K images are sent as JPEG).
+        (otherwise JPEG, J2K and WebP images are sent as JPEG).
 
     `pxarea`
     : interpret `wx`, `wy`, `ww`, `wh` as pixel coordinates on the highest resolution image.
