@@ -493,7 +493,8 @@ public class ImageLoaderDocuImage extends ImageInfoDocuImage {
             ColorSpace newCs = cm.getColorSpace();
             ColorModel newCm = new ComponentColorModel(newCs, false, false, Transparency.OPAQUE, DataBuffer.TYPE_BYTE);
             WritableRaster newRaster = newCm.createCompatibleWritableRaster(bi.getWidth(), bi.getHeight());
-            // use child Raster with only color components (bands 0,1,2)
+            // use child Raster with only color components (bands 0,1,2) 
+            // TODO: add grayscale (currently scale creates 4-band image so this does not happen)
             final int[] colorBands = new int[] { 0, 1, 2 };
             WritableRaster colorRaster = bi.getRaster().createWritableChild(0, 0, bi.getWidth(), bi.getHeight(), 0, 0,
                     colorBands);
@@ -729,22 +730,26 @@ public class ImageLoaderDocuImage extends ImageInfoDocuImage {
              * process color profile
              * 
              * convert image to sRGB color space for quality q<3
+             * convert to 8 bit for higher color depths 
              */
             boolean convertToSrgb = (quality < 3);
             ColorModel cm = img.getColorModel();
             ColorSpace cs = cm.getColorSpace();
+            
+        	// convert high color depth images
             if (cm.getComponentSize(0) > 8) {
                 if (imageHacks.get(Hacks.force16BitToSrgb8)) {
                     // higher color depths lead to imaging errors, we have to force sRGB
                     logger.warn("Converting 16bit image to 8bit sRGB to avoid Java imaging issues.");
                     convertToSrgb = true;
-                } else if (!convertToSrgb && imageHacks.get(Hacks.force16BitTo8)) {
+                } else if (!convertToSrgb) {
                     // convert higher color depths to 8 bit
                     logger.debug("loadSubimage: converting to 8bit");
                     try {
                         // changeTo8BitDepth may fail for incompatible image types
                         img = changeTo8BitDepth(img);
                         logger.debug("loadSubimage: converted to {}", img);
+                        // update color model
                         cm = img.getColorModel();
                         cs = cm.getColorSpace();
                     } catch (Exception e) {
@@ -753,13 +758,14 @@ public class ImageLoaderDocuImage extends ImageInfoDocuImage {
                     }
                 }
             }
+
+            // save non-sRGB ICC color profile
             if (!convertToSrgb && (cs instanceof ICC_ColorSpace) && !cs.isCS_sRGB()) {
-                // save ICC color profile
                 colorProfile = ((ICC_ColorSpace) cs).getProfile();
                 logger.debug("loadSubimage: saving ICC color profile {}", colorProfile);
             }
 
-            // fix PNG reader not processing color profiles
+            // fix PNG reader not loading color profiles
             if (ii.getMimetype().equals("image/png") && imageHacks.get(Hacks.needsPngLoadProfile)) {
                 // extract real profile from PNG reader
                 ICC_Profile pngProfile = getPngColorProfile(reader);
@@ -770,7 +776,7 @@ public class ImageLoaderDocuImage extends ImageInfoDocuImage {
                         // faster way to sRGB
                         changeRasterToSrgb(img, pngProfile);
                     } else {
-                        // change image to real profile
+                        // change profile
                         img = changeColorProfile(img, pngProfile);
                         cm = img.getColorModel();
                         cs = cm.getColorSpace();
@@ -780,14 +786,18 @@ public class ImageLoaderDocuImage extends ImageInfoDocuImage {
             }
 
             // convert image to sRGB if necessary
-            if (convertToSrgb && !cs.isCS_sRGB() && (cm.getNumColorComponents() > 1)) {
-                logger.debug("loadSubimage: converting to sRGB");
-                ColorConvertOp cco = new ColorConvertOp(ColorSpace.getInstance(ColorSpace.CS_sRGB), renderHint);
+            if (convertToSrgb && !cs.isCS_sRGB()) {
+            	ColorConvertOp cco;
+            	if (cm.getNumColorComponents() == 1) {
+            		logger.debug("loadSubimage: converting to csGray");
+                	cco = new ColorConvertOp(ColorSpace.getInstance(ColorSpace.CS_GRAY), renderHint);
+            	} else {
+            		logger.debug("loadSubimage: converting to sRGB");
+                	cco = new ColorConvertOp(ColorSpace.getInstance(ColorSpace.CS_sRGB), renderHint);
+            	}
                 // null destination also converts to 8bit depth
                 img = cco.filter(img, null);
                 logger.debug("loadSubimage: converted to {}", img);
-                cm = img.getColorModel();
-                cs = cm.getColorSpace();
             }
 
         } catch (FileOpException e) {
