@@ -735,8 +735,9 @@ public class ImageLoaderDocuImage extends ImageInfoDocuImage {
             boolean convertToSrgb = (quality < 3);
             ColorModel cm = img.getColorModel();
             ColorSpace cs = cm.getColorSpace();
+            
+        	// convert high color depth images
             if (cm.getComponentSize(0) > 8) {
-            	// convert high color depth images
                 if (imageHacks.get(Hacks.force16BitToSrgb8)) {
                     // higher color depths lead to imaging errors, we have to force sRGB
                     logger.warn("Converting 16bit image to 8bit sRGB to avoid Java imaging issues.");
@@ -748,20 +749,23 @@ public class ImageLoaderDocuImage extends ImageInfoDocuImage {
                         // changeTo8BitDepth may fail for incompatible image types
                         img = changeTo8BitDepth(img);
                         logger.debug("loadSubimage: converted to {}", img);
-                        return;
+                        // update color model
+                        cm = img.getColorModel();
+                        cs = cm.getColorSpace();
                     } catch (Exception e) {
                         logger.warn("Converting image to 8bit failed! Trying to convert to sRGB: {}", e.toString());
                         convertToSrgb = true;
                     }
                 }
             }
+
+            // save non-sRGB ICC color profile
             if (!convertToSrgb && (cs instanceof ICC_ColorSpace) && !cs.isCS_sRGB()) {
-                // save non-sRGB ICC color profile
                 colorProfile = ((ICC_ColorSpace) cs).getProfile();
                 logger.debug("loadSubimage: saving ICC color profile {}", colorProfile);
             }
 
-            // fix PNG reader not processing color profiles
+            // fix PNG reader not loading color profiles
             if (ii.getMimetype().equals("image/png") && imageHacks.get(Hacks.needsPngLoadProfile)) {
                 // extract real profile from PNG reader
                 ICC_Profile pngProfile = getPngColorProfile(reader);
